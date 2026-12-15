@@ -7,7 +7,7 @@ tags: [input-validation, spring-boot, owasp, race-condition, rfc-9457]
 ---
 
 The form said 500 is the limit. The API didn't care.
-I'm building **SecureLedger**, a small banking-style REST API, to learn application security by doing it. Each chapter follows the same loop: built it vulnerable, attack it, fix it, prove the fix with tests, write it up.<br>
+I'm building **SecureLedger**, a small banking-style REST API, to learn application security by doing it. Each chapter follows the same loop: build it vulnerable, attack it, fix it, prove the fix with tests, write it up.<br>
 This is chapter 1: web boundaries and untrusted input. 
 Code: [vulnerable version](https://github.com/nowakpawel/AppSec/tree/ch1-vulnerable/secureledger) ·
 [fixed version](https://github.com/nowakpawel/AppSec/tree/ch1-fixed/secureledger) ·
@@ -16,14 +16,14 @@ Code: [vulnerable version](https://github.com/nowakpawel/AppSec/tree/ch1-vulnera
 ## The setup
 One endpoint moves money between accounts:
 
-```http
+```text
 POST /api/transfers
 Content-Type: application/json
 
 {"fromId": 1, "toId": 2, "amount": 100}
 ```
 
-There is also small HTML form. Its JavaScript limits the amount to 0.01-500 and locks the account IDs. As a normal user in a browser, everything looks protected.
+There is also a small HTML form. Its JavaScript limits the amount to 0.01-500 and locks the account IDs. As a normal user in a browser, everything looks protected.
 
 ## The axiom
 An HTTP request is just text over TCP. The server can't tell whether a browser, curl, or a script produces it. Everything the client sends (body, headers, cookies, the URL path) is attacker-controlled. The form's limits are a UX feature, not a security control. 
@@ -35,7 +35,7 @@ I attacked the API with curl against my own local instance. The result:
 | --- | --- | --- |
 | Amount above the limit (900) | 200, money moved | 422 |
 | Negative amount (-500) | 200, money flowed **backwards** | 400 |
-| Amount above the balance (1000) | 200, balance went to -9400 | 422**\*** |
+| Amount above the balance (10000) | 200, balance went to -9400 | 422**\*** |
 | Transfer to self | 200, accepted | 422 |
 | Zero amount | 200, accepted | 400 |
 | Unknown source account | **500** | 404 |
@@ -47,7 +47,7 @@ Five attacks were accepted, two crashed with unhandled exceptions, and only one 
 
 ## Three kinds of validation
 1. **Syntactic**: is it well formatted? (the parser already did this for "abc")
-2. **Semantic**: does it make business sense? (positive amount, within limits, accounts differ and exists, sufficient funds)
+2. **Semantic**: does it make business sense? (positive amount, within limits, accounts differ and exist, sufficient funds)
 3. **Authorization**: is _this caller_ allowed to do this to _this account_?
 
 This chapter fixes the first two. The third is the subject of chapter _2_ and _3_.
@@ -55,17 +55,16 @@ This chapter fixes the first two. The third is the subject of chapter _2_ and _3
 ## The fix. Layer by Layer
 **DTO: stateless rules, checked before any business code runs.**
 
-```Java
+```java
 public record TransferRequest(
     @NotNull @Positive Long fromId,
     @NotNull @Positive Long toId,
     @NotNull @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
-)
 ```
 
 **Service: rules that need data or configuration.**
 
-```Java
+```java
 if (req.fromId().equals(req.toId()))
     throw new InvalidTransferException("Source and destination must differ");
 if (req.amount().compareTo(LIMIT) > 0)
@@ -94,7 +93,7 @@ Lesson: **check why request was rejected, not only that it was.**
 
 - **Typos in my own attack payloads**(a stray quote, misplaced bracket) returned `400` from the JSON parser. It looked like "validation works". It tested nothing.
 
-## What validation did NOT fixed
+## What validation did NOT fix
 After the fix, I fired 20 parallel transfers of 100 from an account holding 1000.
 
 - Expected: 10 succeed, 10 refused, and balance 0.
